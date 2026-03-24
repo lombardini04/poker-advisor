@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Poker Advisor — Dante</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap');
+:root{
+  --bg:#080c18;--bg2:#0d1426;--bg3:#121c38;--card:#162040;
+  --border:#1e2d55;--border2:#2d4080;
+  --green:#00e5a0;--green2:#00b87d;--green-bg:rgba(0,229,160,0.08);
+  --red:#ff3d5a;--red-bg:rgba(255,61,90,0.08);
+  --amber:#ffaa00;--amber-bg:rgba(255,170,0,0.08);
+  --blue:#3d8eff;--blue-bg:rgba(61,142,255,0.08);
+  --purple:#a855f7;--purple-bg:rgba(168,85,247,0.08);
+  --text:#dde4f5;--text2:#6b7db3;--text3:#3a4870;
+  --mono:'JetBrains Mono',monospace;--sans:'Inter',sans-serif;
+  --radius:10px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overscroll-behavior:none}
+body{padding:0;max-width:500px;margin:0 auto}
+
+/* NAV */
+.nav{background:var(--bg2);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100}
+.nav-title{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--green);letter-spacing:.06em}
+.nav-sub{font-size:10px;color:var(--text3);font-family:var(--mono)}
+.nav-hand{font-family:var(--mono);font-size:12px;color:var(--text2)}
+
+/* TABS */
+.tabs{display:flex;background:var(--bg2);border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1;padding:11px 8px;font-size:11px;font-weight:600;font-family:var(--mono);color:var(--text3);border:none;background:none;cursor:pointer;letter-spacing:.05em;white-space:nowrap;border-bottom:2px solid transparent;transition:all .15s}
+.tab.on{color:var(--green);border-bottom-color:var(--green)}
+
+/* CONTENT */
+.page{display:none;padding:14px;animation:fadeIn .15s ease}
+.page.on{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* SECTIONS */
+.section{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:10px}
+.s-title{font-size:10px;font-family:var(--mono);font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px}
+
+/* INPUTS */
+.inp{background:var(--bg3);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:var(--sans);font-size:13px;padding:8px 10px;width:100%;outline:none;transition:border .15s;-webkit-appearance:none}
+.inp:focus{border-color:var(--border2)}
+select.inp{cursor:pointer}
+.inp-grid{display:grid;gap:8px}
+.inp-grid-2{grid-template-columns:1fr 1fr}
+.inp-grid-3{grid-template-columns:1fr 1fr 1fr}
+.inp-label{font-size:10px;color:var(--text3);font-family:var(--mono);margin-bottom:4px;letter-spacing:.05em;text-transform:uppercase}
+
+/* CARDS */
+.card-pick-area{margin:10px 0}
+.rank-grid{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;margin-bottom:6px}
+.rg-btn{padding:6px 2px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);font-family:var(--mono);font-size:11px;font-weight:700;cursor:pointer;text-align:center;color:var(--text2);transition:all .12s;-webkit-appearance:none}
+.rg-btn:active{transform:scale(.92)}
+.rg-btn.s1{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.rg-btn.s2{background:var(--purple-bg);border-color:var(--purple);color:var(--purple)}
+.rg-btn.taken{opacity:.2;cursor:default}
+.suit-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.suit-btn{padding:10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:20px;cursor:pointer;text-align:center;transition:all .12s;-webkit-appearance:none}
+.suit-btn:active{transform:scale(.92)}
+.suit-btn.sel-r{background:rgba(255,80,100,.15);border-color:#ff5064;border-width:2px}
+.suit-btn.sel-b{background:rgba(180,180,220,.1);border-color:var(--text);border-width:2px}
+
+/* HOLE CARDS DISPLAY */
+.hole-display{display:flex;gap:8px;margin:8px 0}
+.hc{width:48px;height:64px;border-radius:8px;border:2px solid var(--border2);background:var(--bg3);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:16px;font-weight:700;transition:all .2s}
+.hc.red{color:#ff5064;border-color:rgba(255,80,100,.4);background:rgba(255,80,100,.05)}
+.hc.black{color:var(--text);border-color:var(--border2)}
+.hc.empty{color:var(--text3);border-style:dashed;font-size:20px}
+
+/* COMMUNITY */
+.community-row{display:flex;gap:5px;flex-wrap:wrap}
+.cc{width:44px;height:60px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:700;cursor:pointer;transition:all .15s}
+.cc.filled{border-color:var(--border2)}
+.cc.add{border-style:dashed;color:var(--text3);font-size:18px}
+.cc.red{color:#ff5064}
+.cc.black{color:var(--text)}
+
+/* PLAYERS */
+.player-row{display:flex;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.player-row:last-child{border-bottom:none}
+.pnum{width:26px;height:26px;border-radius:50%;background:var(--bg3);border:1px solid var(--border2);font-family:var(--mono);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--text2);flex-shrink:0}
+.pnum.hero{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+.pos-pill{padding:2px 7px;border-radius:99px;font-size:9px;font-weight:700;font-family:var(--mono);flex-shrink:0}
+.pp-btn{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}
+.pp-sb{background:var(--blue-bg);color:var(--blue)}
+.pp-bb{background:var(--purple-bg);color:var(--purple)}
+.pp-lp{background:var(--green-bg);color:var(--green)}
+.pp-ep{background:rgba(100,100,120,.15);color:var(--text3)}
+.pp-mp{background:rgba(100,100,120,.1);color:var(--text2)}
+
+/* ACTION BUTTONS */
+.act-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:8px}
+.act-btn{padding:8px 4px;border-radius:7px;border:1px solid;font-size:11px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:all .12s;-webkit-appearance:none;text-align:center}
+.act-btn:active{transform:scale(.95)}
+.a-fold{background:var(--red-bg);border-color:var(--red);color:var(--red)}
+.a-check{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+.a-call{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.a-raise{background:var(--amber-bg);border-color:var(--amber);color:var(--amber)}
+.a-allin{background:var(--purple-bg);border-color:var(--purple);color:var(--purple)}
+.a-none{background:var(--bg3);border-color:var(--border);color:var(--text3)}
+.act-btn.selected{border-width:2px;filter:brightness(1.2)}
+
+/* ADVICE */
+.advice{border-radius:var(--radius);padding:14px;margin-top:2px}
+.advice.good{background:var(--green-bg);border:1px solid var(--green2)}
+.advice.bad{background:var(--red-bg);border:1px solid var(--red)}
+.advice.neutral{background:var(--amber-bg);border:1px solid var(--amber)}
+.advice-main{font-family:var(--mono);font-size:20px;font-weight:700;margin-bottom:8px}
+.advice-main.good{color:var(--green)}
+.advice-main.bad{color:var(--red)}
+.advice-main.neutral{color:var(--amber)}
+.advice-reason{font-size:12px;color:var(--text2);line-height:1.65;margin-bottom:10px}
+.chips-row{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:4px 9px;font-family:var(--mono);font-size:11px}
+.chip .cl{color:var(--text3);margin-right:3px}
+.chip .cv{color:var(--text)}
+.chip.good .cv{color:var(--green)}
+.chip.bad .cv{color:var(--red)}
+.chip.neu .cv{color:var(--amber)}
+
+/* POT */
+.pot-big{font-family:var(--mono);font-size:30px;font-weight:700;color:var(--green);text-align:center;padding:10px 0 2px}
+.pot-label{font-size:10px;color:var(--text3);text-align:center;font-family:var(--mono);letter-spacing:.1em;margin-bottom:6px}
+.street-badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:10px;font-weight:700;font-family:var(--mono);letter-spacing:.08em}
+.sb-pre{background:var(--blue-bg);color:var(--blue)}
+.sb-flop{background:var(--green-bg);color:var(--green)}
+.sb-turn{background:var(--amber-bg);color:var(--amber)}
+.sb-river{background:var(--red-bg);color:var(--red)}
+
+/* RIVAL STATS */
+.stat-bar{height:5px;border-radius:3px;background:var(--bg3);margin:3px 0;overflow:hidden}
+.stat-fill{height:100%;border-radius:3px;transition:width .4s}
+.rival-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.rival-name{font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px}
+.rival-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+.rs-box{background:var(--card);border-radius:6px;padding:5px 4px;text-align:center}
+.rs-n{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--text)}
+.rs-l{font-size:9px;color:var(--text3);margin-top:1px}
+
+/* BTNS */
+.btn{width:100%;padding:12px;border-radius:9px;border:none;font-size:14px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:all .15s;-webkit-appearance:none;margin-top:8px}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:var(--green);color:#000}
+.btn-primary:hover{background:var(--green2)}
+.btn-secondary{background:var(--bg3);border:1px solid var(--border2);color:var(--text2)}
+.btn-secondary:hover{border-color:var(--text2);color:var(--text)}
+.btn-danger{background:var(--red-bg);border:1px solid var(--red);color:var(--red)}
+
+/* LOG */
+.log-item{padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;line-height:1.6}
+.log-item:last-child{border-bottom:none}
+.log-hand{font-family:var(--mono);font-weight:700;color:var(--text)}
+.log-detail{color:var(--text2);font-size:11px}
+.log-advice{font-family:var(--mono);font-size:11px;font-weight:600}
+.log-advice.good{color:var(--green)}
+.log-advice.bad{color:var(--red)}
+.log-advice.neutral{color:var(--amber)}
+
+/* MISC */
+.divider{height:1px;background:var(--border);margin:10px 0}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700;font-family:var(--mono)}
+.empty-state{text-align:center;padding:30px;color:var(--text3);font-size:13px}
+.loading{text-align:center;padding:20px;color:var(--text3);font-family:var(--mono);font-size:12px}
+.raise-row{display:flex;gap:8px;align-items:center;margin-top:8px;display:none}
+.raise-row input[type=range]{flex:1;accent-color:var(--amber)}
+.raise-val{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--amber);min-width:42px;text-align:right}
+.confirm-raise{padding:8px 14px;border-radius:7px;border:1px solid var(--amber);background:var(--amber-bg);color:var(--amber);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <div>
+    <div class="nav-title">POKER ADVISOR</div>
+    <div class="nav-sub" id="nav-session">Sin sesion activa</div>
+  </div>
+  <div class="nav-hand" id="nav-hand"></div>
+</div>
+
+<div class="tabs">
+  <button class="tab on" data-p="mesa" onclick="goTab('mesa')">MESA</button>
+  <button class="tab" data-p="mano" onclick="goTab('mano')">MANO</button>
+  <button class="tab" data-p="rivales" onclick="goTab('rivales')">RIVALES</button>
+  <button class="tab" data-p="historial" onclick="goTab('historial')">HISTORIAL</button>
+</div>
+
+<!-- ═══════════════ MESA ═══════════════ -->
+<div class="page on" id="p-mesa">
+  <div class="section">
+    <div class="s-title">Configuracion de mesa</div>
+    <div class="inp-grid inp-grid-3" style="margin-bottom:10px">
+      <div><div class="inp-label">Jugadores</div>
+        <select class="inp" id="cfg-n" onchange="rebuildPlayers()">
+          <option>2</option><option>3</option><option>4</option>
+          <option>5</option><option value="6" selected>6</option>
+          <option>7</option><option>8</option><option>9</option>
+        </select></div>
+      <div><div class="inp-label">Small Blind</div><input class="inp" id="cfg-sb" type="number" value="5" oninput="updateBBs()"></div>
+      <div><div class="inp-label">Big Blind</div><input class="inp" id="cfg-bb" type="number" value="10" oninput="updateBBs()"></div>
+    </div>
+    <div class="inp-grid inp-grid-2">
+      <div><div class="inp-label">Buy-in ($)</div><input class="inp" id="cfg-buyin" type="number" value="500"></div>
+      <div><div class="inp-label">Tu stack ($)</div><input class="inp" id="cfg-mystack" type="number" value="500" oninput="updateBBs()"></div>
+    </div>
+    <div id="bbs-display" style="font-family:var(--mono);font-size:11px;color:var(--text3);text-align:right;margin-top:6px"></div>
+  </div>
+
+  <div class="section">
+    <div class="s-title">Jugadores</div>
+    <div id="players-cfg"></div>
+  </div>
+
+  <button class="btn btn-primary" onclick="startSession()">INICIAR SESION</button>
+  <div id="session-status" style="font-size:11px;color:var(--text3);text-align:center;margin-top:8px;font-family:var(--mono)"></div>
+</div>
+
+<!-- ═══════════════ MANO ═══════════════ -->
+<div class="page" id="p-mano">
+
+  <div class="section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div id="street-badge-el"><span class="street-badge sb-pre">PREFLOP</span></div>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--text3)" id="hand-num-lbl">Mano #0</div>
+    </div>
+    <div class="pot-big" id="pot-lbl">$0</div>
+    <div class="pot-label">BOTE ACTUAL</div>
+    <div class="community-row" id="community-row"></div>
+  </div>
+
+  <div class="section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+      <div>
+        <div class="s-title" style="margin-bottom:2px">Tu mano</div>
+        <div style="font-size:11px;color:var(--text3)">
+          Pos: <span id="my-pos-lbl" style="color:var(--green);font-family:var(--mono);font-weight:700">—</span>
+          &nbsp;Stack: <span id="my-stack-lbl" style="color:var(--amber);font-family:var(--mono)">$0</span>
+          &nbsp;(<span id="my-bbs-lbl" style="color:var(--text2)">0 BBs</span>)
+        </div>
+      </div>
+      <div class="hole-display">
+        <div class="hc empty" id="hc1">?</div>
+        <div class="hc empty" id="hc2">?</div>
+      </div>
+    </div>
+
+    <div class="card-pick-area">
+      <div style="font-size:10px;color:var(--text3);font-family:var(--mono);margin-bottom:5px">
+        SELECCIONANDO CARTA <span id="pick-num" style="color:var(--green)">1</span>
+        &nbsp;— o escribe: <input id="type-card" class="inp" placeholder="ej: As Kh" style="width:90px;display:inline-block;padding:3px 7px;font-size:12px" oninput="parseTypedCards()">
+      </div>
+      <div class="rank-grid" id="rank-grid"></div>
+      <div class="suit-row" id="suit-row"></div>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-secondary" onclick="clearHole()" style="flex:1;margin-top:0;padding:9px">Limpiar</button>
+      <button class="btn btn-primary" onclick="analyze()" style="flex:2;margin-top:0;padding:9px" id="analyze-btn">ANALIZAR</button>
+    </div>
+  </div>
+
+  <div class="section" id="advice-section" style="display:none">
+    <div class="s-title">Recomendacion</div>
+    <div id="advice-box"></div>
+  </div>
+
+  <div class="section" id="rivals-action-section">
+    <div class="s-title">Acciones de rivales</div>
+    <div id="rival-actions-area"></div>
+    <div class="raise-row" id="raise-row">
+      <span style="font-size:11px;color:var(--text2)">Raise a:</span>
+      <input type="range" id="raise-slider" min="10" max="2000" step="5" value="30" oninput="updateRaiseVal()">
+      <span class="raise-val" id="raise-val">$30</span>
+      <button class="confirm-raise" onclick="confirmRaise()">OK</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:10px">
+      <button class="btn btn-secondary" onclick="nextStreet()" style="flex:1;margin-top:0;padding:9px">Sig. calle</button>
+      <button class="btn btn-primary" onclick="newHand()" style="flex:1;margin-top:0;padding:9px">Nueva mano</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════ RIVALES ═══════════════ -->
+<div class="page" id="p-rivales">
+  <div id="rivals-profiles-area">
+    <div class="empty-state">Inicia una sesion para ver perfiles</div>
+  </div>
+</div>
+
+<!-- ═══════════════ HISTORIAL ═══════════════ -->
+<div class="page" id="p-historial">
+  <div id="history-area">
+    <div class="empty-state">Sin historial todavia</div>
+  </div>
+  <button class="btn btn-danger" onclick="clearHistory()" style="margin-top:10px">Limpiar historial</button>
+</div>
+
+<script>
+const SUPABASE_URL='https://cctcsakldflxkjofwisw.supabase.co';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNjdGNzYWtsZGZseGtqb2Z3aXN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQzNjY0NjMsImV4cCI6MjA4OTk0MjQ2M30.knfXj3qHpcDzbQfVNbIM-QM2iR-NTKvQqLYXl8u78I0';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const RANKS=['A','K','Q','J','T','9','8','7','6','5','4','3','2'];
+const SUITS=[{c:'\u2660',red:false},{c:'\u2665',red:true},{c:'\u2666',red:true},{c:'\u2663',red:false}];
+const RV={A:14,K:13,Q:12,J:11,T:10,9:9,8:8,7:7,6:6,5:5,4:4,3:3,2:2};
+const SUIT_MAP={s:'\u2660',h:'\u2665',d:'\u2666',c:'\u2663'};
+const SUIT_RED={'\u2665':true,'\u2666':true,'\u2660':false,'\u2663':false};
+
+var S={
+  sessionId:null,players:[],myPos:'BTN',dealer:0,
+  hole:[null,null],pickingCard:0,pickRank:null,
+  community:[],street:0,pot:0,handNum:0,
+  cfg:{n:6,sb:5,bb:10,buyin:500,myStack:500},
+  rivalPendingAction:null,rivalPendingIdx:null,
+  history:[],handHistory:[]
+};
+
+// ── TABS ──────────────────────────────────────────────────────────
+function goTab(t){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.p===t));
+  document.getElementById('p-'+t).classList.add('on');
+  if(t==='rivales') renderProfiles();
+  if(t==='historial') renderHistory();
+}
+
+// ── SETUP ─────────────────────────────────────────────────────────
+function updateBBs(){
+  var stack=+document.getElementById('cfg-mystack').value||0;
+  var bb=+document.getElementById('cfg-bb').value||10;
+  document.getElementById('bbs-display').textContent=Math.round(stack/bb)+' BBs';
+}
+
+function getPositions(n,dealer){
+  var pos=[];
+  for(var i=0;i<n;i++){
+    var rel=(i-dealer+n)%n;
+    if(rel===0){pos.push('BTN');}
+    else if(rel===1){pos.push('SB');}
+    else if(rel===2){pos.push('BB');}
+    else if(n<=4){pos.push(rel===3?'CO':'HJ');}
+    else if(n===5){pos.push(rel===3?'CO':'HJ');}
+    else if(n===6){pos.push(rel===3?'CO':rel===4?'HJ':'UTG');}
+    else{pos.push(rel===3?'CO':rel===4?'HJ':rel===5?'MP':'UTG');}
+  }
+  return pos;
+}
+
+function posPillClass(p){
+  if(p==='BTN')return'pp-btn';if(p==='SB')return'pp-sb';if(p==='BB')return'pp-bb';
+  if(p==='CO'||p==='HJ')return'pp-lp';if(p==='MP')return'pp-mp';return'pp-ep';
+}
+
+function rebuildPlayers(){
+  S.cfg.n=+document.getElementById('cfg-n').value;
+  var positions=getPositions(S.cfg.n,0);
+  var area=document.getElementById('players-cfg');area.innerHTML='';
+  for(var i=0;i<S.cfg.n;i++){
+    if(!S.players[i])S.players[i]={name:i===0?'Dante':'Jugador '+(i+1),style:'unknown',stack:S.cfg.buyin,stats:{h:0,f:0,c:0,r:0,tb:0}};
+    var p=S.players[i];
+    var row=document.createElement('div');row.className='player-row';
+    var num=document.createElement('div');num.className='pnum'+(i===0?' hero':'');num.textContent=i+1;
+    var pill=document.createElement('span');pill.className='pos-pill '+posPillClass(positions[i]);pill.textContent=positions[i];
+    var nameInp=document.createElement('input');nameInp.className='inp';nameInp.style.flex='1';nameInp.style.minWidth='0';
+    nameInp.value=p.name;nameInp.placeholder='Nombre';
+    (function(idx){nameInp.oninput=function(){S.players[idx].name=this.value;};})(i);
+    var stackInp=document.createElement('input');stackInp.className='inp';stackInp.style.width='70px';
+    stackInp.type='number';stackInp.value=p.stack;
+    (function(idx){stackInp.oninput=function(){S.players[idx].stack=+this.value||0;};})(i);
+    row.appendChild(num);row.appendChild(pill);row.appendChild(nameInp);
+    if(i>0){
+      var sel=document.createElement('select');sel.className='inp';sel.style.width='80px';
+      sel.innerHTML='<option value="unknown">?</option><option value="loose">Loose</option><option value="tight">Tight</option><option value="aggressive">Agresivo</option><option value="passive">Pasivo</option>';
+      sel.value=p.style;
+      (function(idx){sel.onchange=function(){S.players[idx].style=this.value;};})(i);
+      row.appendChild(sel);
+    }
+    row.appendChild(stackInp);
+    area.appendChild(row);
+  }
+}
+
+async function startSession(){
+  S.cfg.n=+document.getElementById('cfg-n').value;
+  S.cfg.sb=+document.getElementById('cfg-sb').value||5;
+  S.cfg.bb=+document.getElementById('cfg-bb').value||10;
+  S.cfg.buyin=+document.getElementById('cfg-buyin').value||500;
+  S.cfg.myStack=+document.getElementById('cfg-mystack').value||500;
+  S.players[0].stack=S.cfg.myStack;
+
+  document.getElementById('session-status').textContent='Guardando sesion...';
+  try{
+    var{data,error}=await sb.from('sessions').insert({
+      players_count:S.cfg.n,small_blind:S.cfg.sb,big_blind:S.cfg.bb,buy_in:S.cfg.buyin
+    }).select().single();
+    if(error)throw error;
+    S.sessionId=data.id;
+
+    for(var i=1;i<S.cfg.n;i++){
+      var p=S.players[i];
+      await sb.from('rivals').insert({session_id:S.sessionId,name:p.name,style:p.style});
+    }
+    document.getElementById('session-status').textContent='Sesion guardada';
+  }catch(e){
+    console.error(e);
+    S.sessionId='local';
+    document.getElementById('session-status').textContent='Sesion local (sin DB)';
+  }
+
+  S.dealer=0;S.handNum=0;S.history=[];
+  document.getElementById('nav-session').textContent='Sesion activa — '+S.cfg.n+' jugadores';
+  newHand();
+  goTab('mano');
+}
+
+// ── HAND ──────────────────────────────────────────────────────────
+function newHand(){
+  S.handNum++;
+  S.hole=[null,null];S.pickingCard=0;S.pickRank=null;
+  S.community=[];S.street=0;
+  S.pot=S.cfg.sb+S.cfg.bb;
+  S.dealer=(S.dealer+1)%S.cfg.n;
+  var positions=getPositions(S.cfg.n,S.dealer);
+  S.myPos=positions[0];
+
+  document.getElementById('hand-num-lbl').textContent='Mano #'+S.handNum;
+  document.getElementById('nav-hand').textContent='Mano #'+S.handNum;
+  document.getElementById('my-pos-lbl').textContent=S.myPos;
+  document.getElementById('my-stack-lbl').textContent='$'+S.players[0].stack;
+  document.getElementById('my-bbs-lbl').textContent=Math.round(S.players[0].stack/S.cfg.bb)+' BBs';
+  document.getElementById('pot-lbl').textContent='$'+S.pot;
+  document.getElementById('advice-section').style.display='none';
+  document.getElementById('type-card').value='';
+  document.getElementById('pick-num').textContent='1';
+  setStreetBadge();
+  renderCommunity();
+  renderHole();
+  buildRankGrid();
+  buildSuitRow();
+  renderRivalActions();
+}
+
+function setStreetBadge(){
+  var labels=['PREFLOP','FLOP','TURN','RIVER'];
+  var cls=['sb-pre','sb-flop','sb-turn','sb-river'];
+  document.getElementById('street-badge-el').innerHTML='<span class="street-badge '+cls[S.street]+'">'+labels[S.street]+'</span>';
+}
+
+function nextStreet(){
+  S.street=Math.min(S.street+1,3);
+  setStreetBadge();
+  renderRivalActions();
+  if(S.hole[0]&&S.hole[1])analyze();
+}
+
+// ── CARD SELECTION ────────────────────────────────────────────────
+function buildRankGrid(){
+  var grid=document.getElementById('rank-grid');grid.innerHTML='';
+  var used={};
+  S.community.forEach(c=>{used[c.r+c.s]=true;});
+  RANKS.forEach(r=>{
+    var btn=document.createElement('button');btn.className='rg-btn';btn.textContent=r;
+    var isH0=S.hole[0]&&S.hole[0].r===r;
+    var isH1=S.hole[1]&&S.hole[1].r===r;
+    if(isH0)btn.classList.add('s1');
+    else if(isH1)btn.classList.add('s2');
+    btn.onclick=function(){selectRank(r);};
+    grid.appendChild(btn);
+  });
+}
+
+function buildSuitRow(){
+  var row=document.getElementById('suit-row');row.innerHTML='';
+  SUITS.forEach(s=>{
+    var btn=document.createElement('button');
+    btn.className='suit-btn';btn.textContent=s.c;btn.dataset.suit=s.c;btn.dataset.red=s.red;
+    btn.onclick=function(){selectSuit(s.c,s.red);};
+    row.appendChild(btn);
+  });
+}
+
+function selectRank(r){
+  S.pickRank=r;
+  document.querySelectorAll('.rg-btn').forEach(b=>{
+    b.classList.remove('s1','s2');
+    var isH0=S.hole[0]&&S.hole[0].r===b.textContent;
+    var isH1=S.hole[1]&&S.hole[1].r===b.textContent;
+    if(isH0)b.classList.add('s1');else if(isH1)b.classList.add('s2');
+    if(b.textContent===r)b.classList.add(S.pickingCard===0?'s1':'s2');
+  });
+}
+
+function selectSuit(s,red){
+  if(!S.pickRank)return;
+  S.hole[S.pickingCard]={r:S.pickRank,s:s,red:red};
+  S.pickingCard=S.pickingCard===0?1:0;
+  S.pickRank=null;
+  document.getElementById('pick-num').textContent=S.pickingCard+1;
+  renderHole();buildRankGrid();buildSuitRow();
+  if(S.hole[0]&&S.hole[1])analyze();
+}
+
+function parseTypedCards(){
+  var val=document.getElementById('type-card').value.trim();
+  var parts=val.split(/\s+/);
+  if(parts.length>=1&&parts[0].length>=2){setCardFromStr(0,parts[0]);}
+  if(parts.length>=2&&parts[1].length>=2){setCardFromStr(1,parts[1]);}
+  renderHole();buildRankGrid();buildSuitRow();
+  if(S.hole[0]&&S.hole[1])analyze();
+}
+
+function setCardFromStr(idx,str){
+  var r=str[0].toUpperCase();var sc=str[1].toLowerCase();
+  if(!RV[r]||!SUIT_MAP[sc])return;
+  var s=SUIT_MAP[sc];S.hole[idx]={r:r,s:s,red:SUIT_RED[s]};
+}
+
+function clearHole(){
+  S.hole=[null,null];S.pickingCard=0;S.pickRank=null;
+  document.getElementById('type-card').value='';
+  document.getElementById('pick-num').textContent='1';
+  renderHole();buildRankGrid();buildSuitRow();
+  document.getElementById('advice-section').style.display='none';
+}
+
+function renderHole(){
+  [0,1].forEach(i=>{
+    var el=document.getElementById('hc'+(i+1));
+    var c=S.hole[i];
+    if(c){el.className='hc '+(c.red?'red':'black');el.textContent=c.r+c.s;}
+    else{el.className='hc empty';el.textContent='?';}
+  });
+}
+
+// ── COMMUNITY ─────────────────────────────────────────────────────
+function renderCommunity(){
+  var area=document.getElementById('community-row');area.innerHTML='';
+  for(var i=0;i<5;i++){
+    var d=document.createElement('div');
+    if(i<S.community.length){
+      var c=S.community[i];d.className='cc filled '+(c.red?'red':'black');d.textContent=c.r+c.s;
+      (function(idx){d.onclick=function(){S.community.splice(idx,1);renderCommunity();if(S.hole[0]&&S.hole[1])analyze();};})(i);
+    }else if(i===S.community.length&&i<5){
+      d.className='cc add';d.textContent='+';d.title='Agregar carta';
+      d.onclick=function(){addCommunityCard();};
+    }else{
+      d.className='cc';d.style.opacity='.2';d.textContent='';
+    }
+    area.appendChild(d);
+  }
+}
+
+function addCommunityCard(){
+  var str=prompt('Carta (ej: As, Kh, Qd, Jc):');
+  if(!str||str.length<2)return;
+  var r=str[0].toUpperCase();var sc=str[1].toLowerCase();
+  if(!RV[r]||!SUIT_MAP[sc])return;
+  var s=SUIT_MAP[sc];S.community.push({r:r,s:s,red:SUIT_RED[s]});
+  renderCommunity();if(S.hole[0]&&S.hole[1])analyze();
+}
+
+// ── EQUITY ENGINE ─────────────────────────────────────────────────
+function calcEquity(){
+  var h=S.hole;if(!h[0]||!h[1])return 50;
+  var used={};h.forEach(c=>{used[c.r+c.s]=true;});S.community.forEach(c=>{used[c.r+c.s]=true;});
+  var activeFoes=Math.max(1,S.cfg.n-1-S.players.slice(1).filter((_,i)=>S.players[i+1]&&S.players[i+1]._folded).length);
+  var rem=[];RANKS.forEach(r=>SUITS.forEach(s=>{var k=r+s.c;if(!used[k])rem.push({r:r,s:s.c,red:s.red});}));
+  var wins=0,T=150;
+  for(var t=0;t<T;t++){
+    var sh=rem.slice();for(var i=sh.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));[sh[i],sh[j]]=[sh[j],sh[i]];}
+    var board=S.community.slice();var need=5-board.length;
+    for(var n=0;n<need;n++)board.push(sh[n]);
+    var my=evalScore(h,board);var win=true;var off=need;
+    for(var f=0;f<activeFoes;f++){
+      var fh=[sh[off+f*2],sh[off+f*2+1]];
+      if(fh[0]&&fh[1]&&evalScore(fh,board)>=my)win=false;
+    }
+    if(win)wins++;
+  }
+  return Math.round(wins/T*100);
+}
+
+function evalScore(hole,board){
+  var all=hole.concat(board);if(all.length<5)return 0;
+  var best=0;
+  function combo(a,k){if(k===0)return[[]];if(!a.length)return[];return combo(a.slice(1),k-1).map(x=>[a[0],...x]).concat(combo(a.slice(1),k));}
+  combo(all,5).forEach(h=>{var s=s5(h);if(s>best)best=s;});return best;
+}
+
+function s5(h){
+  var vs=h.map(c=>RV[c.r]).sort((a,b)=>b-a);
+  var ss=h.map(c=>c.s);
+  var fl=ss.every(s=>s===ss[0]);
+  var st=vs[0]-vs[4]===4&&new Set(vs).size===5;
+  var cnt={};vs.forEach(v=>{cnt[v]=(cnt[v]||0)+1;});
+  var co=Object.values(cnt).sort((a,b)=>b-a);
+  function gk(n){return+Object.keys(cnt).filter(k=>cnt[k]===n).sort((a,b)=>b-a)[0];}
+  if(st&&fl)return 8e6+vs[0]*1e3;if(co[0]===4)return 7e6+gk(4)*1e3;
+  if(co[0]===3&&co[1]===2)return 6e6+gk(3)*1e3;if(fl)return 5e6+vs[0]*1e4+vs[1]*100+vs[2];
+  if(st)return 4e6+vs[0]*1e3;if(co[0]===3)return 3e6+gk(3)*1e3;
+  if(co[0]===2&&co[1]===2)return 2e6+Math.max(...Object.keys(cnt).filter(k=>cnt[k]===2).map(Number))*1e3;
+  if(co[0]===2)return 1e6+gk(2)*1e3;return vs[0]*1e4+vs[1]*100+vs[2];
+}
+
+// ── GTO ADVISOR ───────────────────────────────────────────────────
+function getHandStrength(){
+  var h=S.hole;if(!h[0]||!h[1])return 0;
+  var r1=RV[h[0].r],r2=RV[h[1].r];
+  var top=Math.max(r1,r2),bot=Math.min(r1,r2);
+  var suited=h[0].s===h[1].s,isPair=r1===r2;
+  if(isPair)return top*9;
+  return(top*5.5+bot*3)+(suited?14:0)-(top-bot)*1.8;
+}
+
+function posStrength(){
+  var p=S.myPos;
+  return{BTN:1,CO:.85,HJ:.7,MP:.55,BB:.42,SB:.35,UTG:.25}[p]||.3;
+}
+
+function maxRivalBet(){
+  var max=S.cfg.bb;
+  S.players.slice(1).forEach(p=>{if(p._lastBet&&p._lastBet>max)max=p._lastBet;});
+  return max;
+}
+
+async function analyze(){
+  var h=S.hole;if(!h[0]||!h[1])return;
+  var eq=calcEquity();
+  var hs=getHandStrength();
+  var ps=posStrength();
+  var bbs=Math.round(S.players[0].stack/S.cfg.bb);
+  var callAmt=Math.max(0,maxRivalBet()-S.cfg.bb);
+  var potOdds=callAmt>0?Math.round(callAmt/(S.pot+callAmt)*100):0;
+  var r1=RV[h[0].r],r2=RV[h[1].r];
+  var top=Math.max(r1,r2),bot=Math.min(r1,r2);
+  var isPair=r1===r2,suited=h[0].s===h[1].s;
+
+  var action,amount=0,color,reason,conf;
+
+  // Ajuste por estilo de rivales detectado
+  var aggressiveCount=S.players.slice(1).filter(p=>p.style==='aggressive'||(p.stats&&p.stats.h>0&&p.stats.r/p.stats.h>.35)).length;
+  var looseCount=S.players.slice(1).filter(p=>p.style==='loose'||(p.stats&&p.stats.h>0&&(p.stats.c+p.stats.r)/p.stats.h>.6)).length;
+  var rivalAdjust=aggressiveCount>.5?'tight':(looseCount>1?'valuebet':null);
+
+  if(bbs<=20){
+    // Push-fold
+    var pushThresh=7-(ps*4);
+    if(isPair&&top>=pushThresh||hs>=(pushThresh*8.5)){
+      action='ALL-IN';color='neutral';amount=S.players[0].stack;conf=88;
+      reason='Con '+bbs+' BBs desde '+S.myPos+' esta mano tiene equity suficiente para shove. A este stack el juego es push-or-fold — no hay termino medio rentable.';
+    }else{
+      action='FOLD';color='bad';conf=82;
+      reason='Con '+bbs+' BBs esta mano no justifica arriesgar el stack desde '+S.myPos+'. Conserva fichas y espera un mejor spot.';
+    }
+  }else if(callAmt===0){
+    // No hay apuesta que enfrentar
+    if(hs>=75||(isPair&&top>=11)){
+      var rs=Math.round(S.cfg.bb*2.5);
+      action='RAISE a $'+rs;color='good';amount=rs;conf=90;
+      reason='Mano premium desde '+S.myPos+'. Apertura de 2.5x BB para construir el bote con ventaja. Con esta mano quieres dinero en el bote.';
+    }else if(hs>=52&&ps>=.6){
+      var rs2=Math.round(S.cfg.bb*2.5);
+      action='RAISE a $'+rs2;color='good';amount=rs2;conf=78;
+      reason='Mano jugable en buena posicion. Apertura agresiva desde '+S.myPos+' — tienes ventaja posicional para explotar en el postflop.';
+    }else if(hs>=38&&ps>=.4){
+      action='CHECK / LIMP';color='neutral';conf=60;
+      reason='Mano media. Puedes ver el flop barato. En posicion tardía considera abrir — en temprana mejor controlar el bote.';
+    }else{
+      action='FOLD';color='bad';conf=85;
+      reason='Mano insuficiente para abrir desde '+S.myPos+'. Foldea y espera mano con mas equity real.';
+    }
+    if(rivalAdjust==='valuebet'&&color==='good'){
+      reason+=' Los rivales son loose — van a pagar. Apuesta confiado.';
+    }
+  }else{
+    // Hay apuesta que enfrentar
+    if(eq>potOdds+12){
+      if(hs>=72&&ps>=.55&&rivalAdjust!=='tight'){
+        var re=Math.min(callAmt*3,S.players[0].stack);
+        action='RAISE a $'+re;color='good';amount=re;conf=86;
+        reason='Tu equity ('+eq+'%) supera los pot odds ('+potOdds+'%) por buen margen. Con posicion y mano fuerte la re-subida extrae mas valor que la llamada.';
+      }else{
+        action='CALL $'+Math.min(callAmt,S.players[0].stack);color='good';amount=callAmt;conf=83;
+        reason='Pot odds: necesitas '+potOdds+'% de equity — tienes '+eq+'%. La llamada es matematicamente correcta a largo plazo.';
+      }
+    }else if(eq>potOdds-6){
+      action='CALL $'+Math.min(callAmt,S.players[0].stack);color='neutral';amount=callAmt;conf=58;
+      reason='Spot ajustado: tu equity ('+eq+'%) esta cerca de los pot odds ('+potOdds+'%). Considera implied odds: si tu rival pagaria una apuesta grande al mejorar, la llamada vale. Si no, fold es igual de valido.';
+    }else{
+      if(eq>=28&&ps>=.8&&S.street===0&&!isPair&&suited){
+        action='CALL $'+Math.min(callAmt,S.players[0].stack);color='neutral';amount=callAmt;conf=52;
+        reason='Aunque los pot odds ('+potOdds+'%) superan tu equity directa ('+eq+'%), desde BTN con mano suited tienes implied odds. Si conectas fuerte en el flop puedes ganar mucho mas.';
+      }else{
+        action='FOLD';color='bad';conf=84;
+        reason='Los pot odds ('+potOdds+'%) superan tu equity ('+eq+'%). La llamada es matematicamente perdedora a largo plazo. Foldea y conserva el stack.';
+        if(aggressiveCount>1)reason+=' Tus rivales son agresivos — tendran esta situacion de nuevo pronto con mejor mano.';
+      }
+    }
+  }
+
+  var html='<div class="advice '+color+'">';
+  html+='<div class="advice-main '+color+'">'+action+'</div>';
+  html+='<div class="advice-reason">'+reason+'</div>';
+  html+='<div class="chips-row">';
+  html+='<div class="chip '+(eq>=50?'good':eq>=30?'neu':'bad')+'"><span class="cl">Equity</span><span class="cv">'+eq+'%</span></div>';
+  if(potOdds>0)html+='<div class="chip"><span class="cl">Pot odds</span><span class="cv">'+potOdds+'%</span></div>';
+  html+='<div class="chip"><span class="cl">BBs</span><span class="cv">'+bbs+'</span></div>';
+  html+='<div class="chip"><span class="cl">Pos</span><span class="cv">'+S.myPos+'</span></div>';
+  html+='<div class="chip"><span class="cl">Conf</span><span class="cv">'+conf+'%</span></div>';
+  html+='</div></div>';
+
+  document.getElementById('advice-box').innerHTML=html;
+  document.getElementById('advice-section').style.display='block';
+
+  // Guardar en historial
+  var entry={hand:(h[0].r+h[0].s)+'+'+(h[1].r+h[1].s),pos:S.myPos,street:['Pre','Flop','Turn','River'][S.street],advice:action,eq:eq,color:color,ts:new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})};
+  S.handHistory.push(entry);
+
+  if(S.sessionId&&S.sessionId!=='local'){
+    await sb.from('hand_history').insert({
+      session_id:S.sessionId,hand_num:S.handNum,
+      my_cards:entry.hand,position:S.myPos,street:entry.street,
+      pot:S.pot,advice:action,equity:eq
+    }).catch(e=>console.log('DB err:',e));
+  }
+}
+
+// ── RIVAL ACTIONS ─────────────────────────────────────────────────
+function renderRivalActions(){
+  var area=document.getElementById('rival-actions-area');area.innerHTML='';
+  var positions=getPositions(S.cfg.n,S.dealer);
+  for(var i=1;i<S.cfg.n;i++){
+    var p=S.players[i];if(!p)continue;
+    p._lastBet=0;p._folded=false;
+    var row=document.createElement('div');
+    row.style.cssText='padding:7px 0;border-bottom:1px solid var(--border)';
+    var header=document.createElement('div');
+    header.style.cssText='display:flex;align-items:center;gap:7px;margin-bottom:5px';
+    header.innerHTML='<span style="font-size:12px;font-weight:600;color:var(--text)">'+p.name+'</span>'+
+      '<span class="pos-pill '+posPillClass(positions[i])+'">'+positions[i]+'</span>'+
+      (p.stats&&p.stats.h>0?'<span style="font-size:10px;color:var(--text3);font-family:var(--mono)">F:'+Math.round(p.stats.f/p.stats.h*100)+'% R:'+Math.round(p.stats.r/p.stats.h*100)+'%</span>':'');
+    var actGrid=document.createElement('div');actGrid.className='act-grid';
+    [
+      {label:'Fold',cls:'a-fold',act:'fold'},
+      {label:'Check',cls:'a-check',act:'check'},
+      {label:'Call',cls:'a-call',act:'call'},
+      {label:'Raise',cls:'a-raise',act:'raise'},
+      {label:'All-in',cls:'a-allin',act:'allin'},
+      {label:'—',cls:'a-none',act:'none'},
+    ].forEach(function(btn){
+      var b=document.createElement('button');b.className='act-btn '+btn.cls;b.textContent=btn.label;
+      (function(playerIdx,action,btnEl,grid){
+        btnEl.onclick=function(){
+          if(action==='raise'){
+            S.rivalPendingIdx=playerIdx;S.rivalPendingAction='raise';
+            showRaiseRow();return;
+          }
+          var amt=action==='allin'?S.players[playerIdx].stack:action==='call'?S.cfg.bb*2:0;
+          recordRivalAction(playerIdx,action,amt);
+          grid.querySelectorAll('.act-btn').forEach(b=>b.classList.remove('selected'));
+          btnEl.classList.add('selected');
+        };
+      })(i,btn.act,b,actGrid);
+      actGrid.appendChild(b);
+    });
+    row.appendChild(header);row.appendChild(actGrid);
+    area.appendChild(row);
+  }
+}
+
+function showRaiseRow(){
+  var row=document.getElementById('raise-row');
+  var slider=document.getElementById('raise-slider');
+  slider.min=S.cfg.bb*2;slider.max=S.players[0].stack;
+  slider.value=S.cfg.bb*3;
+  document.getElementById('raise-val').textContent='$'+slider.value;
+  row.style.display='flex';
+}
+
+function updateRaiseVal(){
+  document.getElementById('raise-val').textContent='$'+document.getElementById('raise-slider').value;
+}
+
+function confirmRaise(){
+  var amt=+document.getElementById('raise-slider').value;
+  document.getElementById('raise-row').style.display='none';
+  if(S.rivalPendingIdx!==null){
+    recordRivalAction(S.rivalPendingIdx,'raise',amt);
+    S.rivalPendingIdx=null;
+  }
+}
+
+function recordRivalAction(idx,action,amount){
+  var p=S.players[idx];if(!p)return;
+  if(!p.stats)p.stats={h:0,f:0,c:0,r:0,tb:0};
+  p.stats.h++;
+  if(action==='fold'){p.stats.f++;p._folded=true;}
+  else if(action==='call'){p.stats.c++;}
+  else if(action==='raise'||action==='allin'){p.stats.r++;if(S.street===0)p.stats.tb++;}
+  if(amount>0){p._lastBet=amount;S.pot+=amount;document.getElementById('pot-lbl').textContent='$'+S.pot;}
+
+  // Auto-detectar estilo
+  if(p.stats.h>=4){
+    var foldR=p.stats.f/p.stats.h;var raiseR=p.stats.r/p.stats.h;
+    if(foldR>.6)p.style='tight';else if(foldR<.3)p.style='loose';
+    if(raiseR>.4)p.style+=(p.style?'+':'')+'aggressive';
+    else if(raiseR<.15)p.style+=(p.style?'+':'')+'passive';
+  }
+
+  if(S.hole[0]&&S.hole[1])analyze();
+}
+
+// ── PROFILES ──────────────────────────────────────────────────────
+function renderProfiles(){
+  var area=document.getElementById('rivals-profiles-area');area.innerHTML='';
+  var anyRival=false;
+  for(var i=1;i<S.cfg.n;i++){
+    var p=S.players[i];if(!p)continue;anyRival=true;
+    var st=p.stats||{h:0,f:0,c:0,r:0,tb:0};
+    var fPct=st.h>0?Math.round(st.f/st.h*100):'-';
+    var rPct=st.h>0?Math.round(st.r/st.h*100):'-';
+    var cPct=st.h>0?Math.round(st.c/st.h*100):'-';
+    var vpip=st.h>0?Math.round((st.c+st.r)/st.h*100):'-';
+    var d=document.createElement('div');d.className='rival-card';
+    var styleBadge='';
+    if(p.style&&p.style!=='unknown'){
+      var sc=p.style.includes('loose')?'background:var(--red-bg);color:var(--red)':p.style.includes('tight')?'background:var(--blue-bg);color:var(--blue)':'background:var(--amber-bg);color:var(--amber)';
+      styleBadge='<span class="badge" style="'+sc+'">'+p.style+'</span>';
+    }
+    d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><div class="rival-name">'+p.name+'</div>'+styleBadge+'</div>'+
+      '<div class="rival-stats">'+
+      mkRs('Manos',st.h)+mkRs('Fold%',fPct+(fPct!=='-'?'%':''))+mkRs('Raise%',rPct+(rPct!=='-'?'%':''))+mkRs('VPIP',vpip+(vpip!=='-'?'%':''))+
+      '</div>'+
+      (st.h>=2?'<div class="stat-bar" style="margin-top:6px"><div class="stat-fill" style="width:'+(rPct!=='-'?Math.min(rPct,100):0)+'%;background:var(--amber)"></div></div><div style="font-size:9px;color:var(--text3);font-family:var(--mono);margin-top:2px">Agresividad</div>':'');
+    area.appendChild(d);
+  }
+  if(!anyRival)area.innerHTML='<div class="empty-state">Inicia una sesion para ver perfiles</div>';
+}
+
+function mkRs(l,v){return'<div class="rs-box"><div class="rs-n">'+v+'</div><div class="rs-l">'+l+'</div></div>';}
+
+// ── HISTORY ───────────────────────────────────────────────────────
+function renderHistory(){
+  var area=document.getElementById('history-area');area.innerHTML='';
+  if(!S.handHistory.length){area.innerHTML='<div class="empty-state">Sin historial todavia</div>';return;}
+  var section=document.createElement('div');section.className='section';
+  S.handHistory.slice().reverse().forEach(e=>{
+    var d=document.createElement('div');d.className='log-item';
+    d.innerHTML='<div style="display:flex;justify-content:space-between"><span class="log-hand">'+e.hand+'</span><span style="font-size:10px;color:var(--text3);font-family:var(--mono)">'+e.ts+'</span></div>'+
+      '<div class="log-detail">'+e.pos+' · '+e.street+' · Eq '+e.eq+'%</div>'+
+      '<div class="log-advice '+e.color+'">→ '+e.advice+'</div>';
+    section.appendChild(d);
+  });
+  area.appendChild(section);
+}
+
+function clearHistory(){
+  S.handHistory=[];renderHistory();
+}
+
+// ── INIT ──────────────────────────────────────────────────────────
+rebuildPlayers();updateBBs();
+</script>
+</body>
+</html>
